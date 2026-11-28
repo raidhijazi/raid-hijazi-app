@@ -357,8 +357,17 @@ body:not(.can-edit) #view-library :is(input,textarea,[contenteditable]), body:no
     <section class="view" id="view-library" aria-label="المكتبة" hidden>
       <div class="section">
         <h2>مكتبة الكاتب</h2>
+        <label class="search" for="lib-q">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16" y2="16"/></svg>
+          <span class="sr">ابحث في المكتبة</span>
+          <input id="lib-q" type="search" placeholder="ابحث عن كتاب أو قصة أو عنوان…" autocomplete="off">
+        </label>
         <div class="chips" id="book-chips" role="group" aria-label="تصنيف الكتب"></div>
         <div class="list" id="books"></div>
+        <div class="section" id="lib-hits-wrap" hidden>
+          <div class="section-head"><h2>القصص المطابقة</h2><span class="muted" id="lib-hits-count"></span></div>
+          <div class="list" id="lib-hits"></div>
+        </div>
       </div>
     </section>
 
@@ -565,13 +574,48 @@ const COVERS = new Set(["shatharat1","shatharat2","aja","anwar","darebestan","kh
 function coverHtml(b){ return COVERS.has(b.id) ? `<span class="cover has-img" style="background:${b.color}"><img src="assets/covers/${b.id}.jpg?v=__COVV__" alt="غلاف كتاب ${esc(b.title)}" loading="lazy" decoding="async"></span>` : `<span class="cover" style="background:${b.color}">${esc(b.title)}</span>`; }
 let bookCat = "all";
 function renderBooks(){
+  const raw = ($("#lib-q").value || "").trim();
+  const qn = normMap(raw).out.replace(/\s+/g," ");
+  const searching = qn.length >= 2;
+  $("#book-chips").hidden = searching;
   $("#book-chips").innerHTML = BOOK_CATS.map(([id,l]) => `<button class="chip" type="button" data-bcat="${id}" aria-pressed="${id===bookCat}">${l}</button>`).join("");
-  const list = DATA.books.filter(b => bookCat==="all" || b.cat===bookCat);
-  $("#books").innerHTML = list.map(b => `<button class="row-card" type="button" data-book="${b.id}">
+  /* while searching, look in every book and ignore the category chips */
+  const list = DATA.books.filter(b => searching ? (normMap(b.title).out.includes(qn) || normMap(b.desc).out.includes(qn)) : (bookCat==="all" || b.cat===bookCat));
+  const card = b => `<button class="row-card" type="button" data-book="${b.id}">
       ${coverHtml(b)}
       <span class="body"><b>${esc(b.title)}</b><small>${esc(b.desc)}</small><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge${b.cat==='satire'?' coral':''}">${catLabel(BOOK_CATS,b.cat)}</span>${b.readable ? `<span class="badge">متاح للقراءة · ${storyCount(b.id)} ${b.unit==="فصل" ? "فصلاً" : "قصة"}</span>` : `<span class="badge coral">قريباً</span>`}</span></span>
-    </button>`).join("");
+    </button>`;
+  /* stories whose title or text matches */
+  const hits = [];
+  if(searching){
+    if(!SEARCH_IDX) buildIdx();
+    for(const e of SEARCH_IDX){
+      const tm = normMap(e.title).out.includes(qn);
+      let n = 0, first = -1;
+      e.paras.forEach((p,pi) => { let k = p.indexOf(qn); while(k>=0){ n++; if(first<0) first = pi; k = p.indexOf(qn, k+qn.length); } });
+      if(tm || n) hits.push({...e, tm, n, first: first<0 ? 0 : first});
+    }
+    hits.sort((a,b) => (b.tm - a.tm) || (b.n - a.n));
+  }
+  $("#books").innerHTML = list.length ? list.map(card).join("") : (searching && !hits.length ? `<p class="empty">لا توجد نتائج لـ «${esc(raw)}» في المكتبة. جرّب كلمة أخرى.</p>` : "");
+  const wrap = $("#lib-hits-wrap");
+  wrap.hidden = !(searching && hits.length);
+  if(wrap.hidden) return;
+  $("#lib-hits-count").textContent = `${hits.length} قصة`;
+  $("#lib-hits").innerHTML = hits.slice(0,30).map(h => {
+    const b = bookOf(h.book); const para = BOOK_TEXT[h.book][h.si].paras[h.first] || "";
+    return `<button class="hit" type="button" data-lhb="${h.book}" data-lhs="${h.si}" data-lhn="${h.n}">
+      <span class="hh"><b>${esc(h.title)}</b><span class="src">${esc(b.title)}${h.n ? " · " + h.n + " مرة" : ""}</span></span>
+      ${h.n ? `<span class="snip" dir="${b.ltr?'ltr':'rtl'}">${snippet(para, qn)}</span>` : ""}</button>`;
+  }).join("") + (hits.length>30 ? `<p class="empty">تظهر أول 30 قصة من ${hits.length}. اكتب كلمة أدقّ لتضييق النتائج.</p>` : "");
 }
+let libTimer = null;
+$("#lib-q").addEventListener("input", () => { clearTimeout(libTimer); libTimer = setTimeout(renderBooks, 180); });
+$("#lib-hits").addEventListener("click", e => {
+  const h = e.target.closest("[data-lhb]"); if(!h) return;
+  RD.hl = Number(h.dataset.lhn) ? normMap(($("#lib-q").value||"").trim()).out.replace(/\s+/g," ") : null;
+  openReader(h.dataset.lhb, Number(h.dataset.lhs));
+});
 $("#book-chips").addEventListener("click", e => { const b = e.target.closest("[data-bcat]"); if(!b) return; bookCat = b.dataset.bcat; renderBooks(); });
 $("#books").addEventListener("click", e => { const b = e.target.closest("[data-book]"); if(b) openBook(b.dataset.book); });
 
