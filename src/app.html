@@ -6,17 +6,17 @@
   --coral:#B83C35; --coral-soft:#FBE4E2; --teal-soft:#DCEFEC;
   --font-body: Calibri, "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif;
   --font-display: Calibri, "Noto Naskh Arabic", "Noto Sans Arabic", serif;
-  --ed-red:#C62828; --ed-blue:#1565C0;
+  --ed-red:#C62828; --ed-green:#2E7D32;
   --r:16px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#141B21; --surface:#1C252D; --surface-2:#222D36; --line:#2F3D48;
   --ink:#E8F1F0; --muted:#A9B7BF; --teal:#5FA39D; --teal-ink:#0E1A19;
-  --coral:#F0948D; --coral-soft:#3A2526; --teal-soft:#1E3533; --ed-red:#FF8A80; --ed-blue:#8AB8FF; color-scheme:dark}}
+  --coral:#F0948D; --coral-soft:#3A2526; --teal-soft:#1E3533; --ed-red:#FF8A80; --ed-green:#81C995; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#141B21; --surface:#1C252D; --surface-2:#222D36; --line:#2F3D48;
   --ink:#E8F1F0; --muted:#A9B7BF; --teal:#5FA39D; --teal-ink:#0E1A19;
-  --coral:#F0948D; --coral-soft:#3A2526; --teal-soft:#1E3533; --ed-red:#FF8A80; --ed-blue:#8AB8FF; color-scheme:dark}
+  --coral:#F0948D; --coral-soft:#3A2526; --teal-soft:#1E3533; --ed-red:#FF8A80; --ed-green:#81C995; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.7}
@@ -136,17 +136,15 @@ p{margin:0}
 .story h1{font-size:26px;color:var(--coral)}
 .story .meta{color:var(--muted);font-size:13.5px}
 .story .txt{display:flex;flex-direction:column;gap:1em;font-size:var(--rs,19px);line-height:2;text-align:justify}
-.gl{all:unset;cursor:pointer;color:inherit;border-bottom:2px dotted var(--coral);text-decoration:none}
-.gl:hover{color:var(--coral)}
-.gl:focus-visible{outline:3px solid var(--coral)}
-/* editor view only: suggested words in red, approved glossary words in blue */
-.can-edit .gl{color:var(--ed-blue);border-bottom-color:var(--ed-blue)}
-.can-edit .gl:hover{color:var(--ed-blue);opacity:.8}
+.gl{all:unset;cursor:pointer;color:var(--ed-green);border-bottom:2px dotted var(--ed-green);text-decoration:none}
+.gl:hover{opacity:.8}
+.gl:focus-visible{outline:3px solid var(--ed-green)}
+/* approved glossary words are green for everyone; suggested words are red (editor view only) */
 .wd-cand{color:var(--ed-red);border-bottom:2px dotted var(--ed-red)}
-.can-edit .term-head b{color:var(--ed-blue)}
+.term-head b{color:var(--ed-green)}
 .can-edit .cand .ch b{color:var(--ed-red)}
 .ed-legend{font-size:13.5px;margin:6px 0;color:var(--muted)}
-.ed-legend .r{color:var(--ed-red);font-weight:700}.ed-legend .b{color:var(--ed-blue);font-weight:700}
+.ed-legend .r{color:var(--ed-red);font-weight:700}.ed-legend .b{color:var(--ed-green);font-weight:700}
 .pager{display:flex;gap:10px}
 .pager .btn{flex:1}
 .pop{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));width:min(488px,calc(100% - 32px));z-index:15;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
@@ -800,7 +798,7 @@ function showStory(){
   const sk = id + ":" + RD.i, sa = (DATA.media.story || {})[sk];
   const audioHtml = sa ? `<div class="media-box"><span class="lbl">${b.ltr ? "Listen to this chapter" : "استمع إلى " + (b.unit==="فصل" ? "الفصل" : "القصة")}</span><audio controls preload="none" src="${esc(mediaSrc(sa))}"></audio></div>` : "";
   const edHtml = CAN_EDIT ? `<div class="term-actions"><button class="mini" type="button" data-saud="${sk}">${sa ? "استبدال التسجيل الصوتي" : "إضافة تسجيل صوتي " + (b.unit==="فصل" ? "لهذا الفصل" : "لهذه القصة")}</button>${sa ? `<button class="mini danger" type="button" data-sauddel="${sk}">حذف التسجيل</button>` : ""}</div>` : "";
-  $("#rd-story").innerHTML = `${RD.i===0 && !b.ltr ? dedHtml() : ""}<h1>${esc(s.title)}</h1>${meta}${audioHtml}${edHtml}${CAN_EDIT && !b.ltr ? `<p class="ed-legend"><span class="r">أحمر</span>: كلمة مقترحة للمعجم · <span class="b">أزرق</span>: مفردة معتمدة في المعجم</p>` : ""}<div class="txt">${body}</div>`;
+  $("#rd-story").innerHTML = `${RD.i===0 && !b.ltr ? dedHtml() : ""}<h1>${esc(s.title)}</h1>${meta}${audioHtml}${edHtml}${CAN_EDIT && !b.ltr ? `<p class="ed-legend"><span class="r">أحمر</span>: كلمة مقترحة للمعجم · <span class="b">أخضر</span>: مفردة معتمدة في المعجم</p>` : ""}<div class="txt">${body}</div>`;
   $("#rd-pos").textContent = isIntro ? "مقدمة الكتاب" : `${unitWord} ${numOf(id,RD.i)} من ${storyCount(id)}`;
   $("#rd-prev").disabled = RD.i===0; $("#rd-prev").style.opacity = RD.i===0 ? .45 : 1;
   $("#rd-prev").textContent = b.unit==="فصل" ? "الفصل السابق" : "القصة السابقة";
