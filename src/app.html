@@ -1194,7 +1194,8 @@ function buildCands(){
     if(isName && !NAME_KEEP.has(e.key)) continue;   /* character names are left out of the candidates */
     all.push({key:e.key, n:e.n, forms, word:forms[0], ex:e.ex, name:isName && !NAME_KEEP.has(e.key), ignored: ign.has(e.key) || forms.some(f => ign.has(nz(f)))});
   }
-  all.sort((a,b)=>b.n-a.n || a.key.localeCompare(b.key,"ar"));
+  const hasS=x=>{const g=SUGG&&SUGG[x.key];return g&&g.a==='t'?1:0};
+  all.sort((a,b)=>hasS(b)-hasS(a) || b.n-a.n || a.key.localeCompare(b.key,"ar"));
   CAND = all;
 }
 /* «الكلمات الغريبة»: words that stay unexplained after removing affixes, dialect sound shifts and one-letter typos */
