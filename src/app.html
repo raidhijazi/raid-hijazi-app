@@ -929,10 +929,15 @@ function openTermForm(ix, pre){
     if(ix!=null && t.src) entry.src = t.src;
     if(t.audio) entry.audio = t.audio;
     const dup = DATA.terms.findIndex((x,i) => i!==ix && norm(x.w)===norm(w));
+    if(dup>=0 && pre && pre.fromCand){   /* already in the glossary: add this form to it and drop the candidate */
+      const merged = DATA.terms.slice(), old = merged[dup];
+      merged[dup] = Object.assign({}, old, {forms: [...new Set((old.forms || [old.w]).concat(entry.forms))]});
+      closeSheet(); stageTerms(merged, `«${w}» موجودة في المعجم، أُضيفت صيغتها إليها`, pre.ckey); return;
+    }
     if(dup>=0){ $("#tf-msg").textContent = "هذه الكلمة موجودة في المعجم. افتحها واضغط «تعديل» لتغيير شرحها."; return; }
     const terms = DATA.terms.slice();
     if(ix!=null) terms[ix] = entry; else terms.push(entry);
-    if(pre && pre.fromCand){ closeSheet(); stageTerms(terms, `أُضيفت «${entry.w}» إلى المعجم`); return; }
+    if(pre && pre.fromCand){ closeSheet(); stageTerms(terms, `أُضيفت «${entry.w}» إلى المعجم`, pre.ckey); return; }
     JUST_SAVED = entry; try{ sessionStorage.setItem("rh-show-term", entry.w); }catch(e){}
     await saveTerms(terms, $("#tf-save"), $("#tf-msg"), ix!=null ? "حُفظ التعديل" : "أُضيفت المفردة");
   });
@@ -1055,6 +1060,7 @@ async function saveContent(c, btn, msgEl, okMsg){
     else if(code==="not_writer" || code==="not_declared"){ msgEl.textContent = "هذا الحساب لا يملك صلاحية تعديل التطبيق. افتحه من حساب المالك أو اطلب صلاحية التعديل."; }
     else if(["not_granted","consent_required","capability_disabled","capability_removed","transform_error"].includes(code)){ keepOnDevice(c, okMsg); }
     else if(code==="rate_limited") msgEl.textContent = "حفظتَ عدّة مرّات خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.";
+    else if(code==="not_ready") msgEl.textContent = mediaError(err);
     else msgEl.textContent = "تعذّر الحفظ الآن بسبب خلل مؤقت (" + (code||"غير معروف") + "). أعد المحاولة بعد قليل.";
   }
 }
@@ -1247,13 +1253,13 @@ function termFromCand(c, over){
   const s = SUGG[c.key] || {};
   const nm = !s.d && c.name;
   const ca = ((DATA.media || {}).cand || {})[c.key];
-  return Object.assign({w: c.word, d: s.d || (nm ? "اسم علم لإحدى الشخصيات في قصص الكاتب." : ""), en: s.en || (nm ? "Proper name of a character in the author's stories." : ""), cat: s.cat || "dialect", forms: c.forms.slice(0,8)}, ca ? {audio: ca} : {}, over || {});
+  return Object.assign({ckey: c.key, w: c.word, d: s.d || (nm ? "اسم علم لإحدى الشخصيات في قصص الكاتب." : ""), en: s.en || (nm ? "Proper name of a character in the author's stories." : ""), cat: s.cat || "dialect", forms: c.forms.slice(0,8)}, ca ? {audio: ca} : {}, over || {});
 }
-function stageTerms(newTerms, msg){
+function stageTerms(newTerms, msg, ckey){
   const c = {terms: newTerms, proverbs: DATA.proverbs, ignored: DATA.ignored};
   setPending(c); DATA.terms = newTerms;
   rebuildTermRe(); renderTerms();
-  if(CAND){ const g = glossaryKeys(); CAND = CAND.filter(x => !g.has(x.key) && !x.forms.some(f => g.has(nz(f)))); }
+  if(CAND){ const g = glossaryKeys(); CAND = CAND.filter(x => x.key!==ckey && !g.has(x.key) && !x.forms.some(f => g.has(nz(f)))); }
   renderCands(); if(msg) toast(msg); syncNow();
 }
 /* every approval or exclusion is saved to the cloud right away; rapid clicks are merged into one save */
@@ -1312,7 +1318,7 @@ $("#cand-wrap").addEventListener("click", e => {
   const find = k => CAND.find(c => c.key===k);
   const bk = e.target.closest("[data-bulk]"); if(bk){ openBulk(bk.dataset.bulk); return; }
   const ok = e.target.closest("[data-cok]");
-  if(ok){ const c = find(ok.dataset.cok); const t0 = termFromCand(c); if(!t0.d){ openTermForm(null, Object.assign(t0, {fromCand:true})); $("#tf-d").focus(); toast("اكتب معنى الكلمة ثم احفظها لاعتمادها"); return; } stageTerms(DATA.terms.concat([termFromCand(c)]), `اعتُمدت «${c.word}» وأُضيفت إلى المعجم`); return; }
+  if(ok){ const c = find(ok.dataset.cok); const t0 = termFromCand(c); if(!t0.d){ openTermForm(null, Object.assign(t0, {fromCand:true})); $("#tf-d").focus(); toast("اكتب معنى الكلمة ثم احفظها لاعتمادها"); return; } stageTerms(DATA.terms.concat([termFromCand(c)]), `اعتُمدت «${c.word}» وأُضيفت إلى المعجم`, c.key); return; }
   const ed = e.target.closest("[data-ced]");
   if(ed){ const c = find(ed.dataset.ced); openTermForm(null, termFromCand(c, {fromCand:true})); $("#tf-d").focus(); return; }
   const a = e.target.closest("[data-ca]");
@@ -1346,6 +1352,7 @@ function cloudErr(e, fallback){
 const CLOUD = {
   async publish(c, extra){
     const sb = await waitSB(); if(!sb) throw cloudErr(null, "network");
+    if(!(await ensureCloud())) throw cloudErr(null, "not_ready");
     const st = sb.storage.from("media"), del = [];
     for(const [path, v] of Object.entries(extra || {})){
       if(v===null){ del.push(path); continue; }
@@ -1360,10 +1367,16 @@ const CLOUD = {
     if(gone.length){ try{ await st.remove(gone); }catch(e){} }
   }
 };
-async function loadCloud(){
+/* the app never writes to the cloud before it has read what is there: otherwise a slow load could overwrite the glossary with the built-in copy, or erase a fresh approval */
+let CLOUD_READY = false, CLOUD_LOADING = null;
+function loadCloud(){ return CLOUD_LOADING || (CLOUD_LOADING = loadCloudNow().finally(() => { CLOUD_LOADING = null; })); }
+async function ensureCloud(){ if(!CLOUD_READY) await loadCloud(); return CLOUD_READY; }
+async function loadCloudNow(){
   const sb = await waitSB(); if(!sb) return;
   let r; try{ r = await sb.from("kv").select("key,value"); }catch(e){ return; }
-  if(!r || r.error || !r.data || !r.data.length) return;
+  if(!r || r.error) return;
+  CLOUD_READY = true;
+  if(!r.data || !r.data.length) return;
   const m = Object.fromEntries(r.data.map(x => [x.key, x.value]));
   const c = {terms: m.terms || DATA.terms, proverbs: m.proverbs || DATA.proverbs, ignored: m.ignored || DATA.ignored, media: m.media || DATA.media};
   rebase(c);
@@ -1405,6 +1418,7 @@ function mediaError(err){
   if(code==="invalid_content") return "صيغة الملف غير مدعومة. استخدم ملفاً صوتياً بصيغة mp3 أو m4a، أو فيديو بصيغة mp4.";
   if(code==="not_writer" || code==="not_declared") return "انتهت جلسة المحرّر أو لا يملك هذا الحساب صلاحية التعديل. سجّل الدخول من جديد ثم أعد المحاولة.";
   if(code==="network") return "تعذّر الاتصال بالخادم. تأكّد من الإنترنت ثم أعد المحاولة.";
+  if(code==="not_ready") return "لم يكتمل تحميل المعجم من الخادم بعد. تأكّد من الإنترنت وأعد فتح التطبيق، ولم يُكتب شيء فوق المحتوى المحفوظ.";
   if(code==="rate_limited") return "حفظتَ عدّة مرّات خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.";
   return "تعذّر الحفظ الآن بسبب خلل مؤقت (" + (code || "غير معروف") + "). أعد المحاولة بعد قليل.";
 }
@@ -1632,6 +1646,8 @@ function openLogin(){
     if(!sb){ btn.disabled = false; btn.textContent = "دخول"; $("#lg-msg").textContent = "تعذّر الاتصال بالخادم. تأكّد من الإنترنت ثم أعد المحاولة."; return; }
     const r = await sb.auth.signInWithPassword({email, password});
     if(r.error){ btn.disabled = false; btn.textContent = "دخول"; $("#lg-msg").textContent = /confirm/i.test(r.error.message) ? "لم يُفعَّل هذا الحساب بعد." : "البريد الإلكتروني أو كلمة المرور غير صحيحة."; return; }
+    btn.textContent = "جارٍ تحميل المحتوى…";
+    if(!(await ensureCloud())){ btn.disabled = false; btn.textContent = "دخول"; $("#lg-msg").textContent = "تعذّر تحميل المعجم من الخادم. تأكّد من الإنترنت ثم أعد المحاولة."; return; }
     ART = CLOUD; enableEditor(); closeSheet(); toast("أهلاً بك، فُعّل وضع المحرّر"); go("glossary");
   });
 }
@@ -1691,8 +1707,10 @@ $("#terms").addEventListener("click", e => {
 (async () => {
   try{ localStorage.removeItem("rh-editor"); }catch(e){}
   const sb = await waitSB(); if(!sb) return;
-  try{ const r = await sb.auth.getSession(); if(r && r.data && r.data.session){ ART = CLOUD; enableEditor(); } }catch(e){}
-  loadCloud();
+  let editor = false;
+  try{ const r = await sb.auth.getSession(); editor = !!(r && r.data && r.data.session); }catch(e){}
+  await loadCloud();
+  if(editor){ ART = CLOUD; enableEditor(); }
 })();
 
 /* ===== «إلى أبي»: tribute to the father, from whom the writer inherited the love of heritage ===== */
