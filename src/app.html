@@ -135,6 +135,7 @@ p{margin:0}
 .story{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px 20px;display:flex;flex-direction:column;gap:14px}
 .story h1{font-size:26px;color:var(--coral)}
 .story .meta{color:var(--muted);font-size:13.5px}
+.story .story-pic{display:block;width:100%;height:auto;border-radius:12px;background:#fff}
 .story .txt{display:flex;flex-direction:column;gap:1em;font-size:var(--rs,19px);line-height:2;text-align:justify}
 .gl{all:unset;cursor:pointer;color:var(--ed-green);border-bottom:2px dotted var(--ed-green);text-decoration:none}
 .gl:hover{opacity:.8}
@@ -810,7 +811,8 @@ function showStory(){
   const sk = id + ":" + RD.i, sa = (DATA.media.story || {})[sk];
   const audioHtml = sa ? `<div class="media-box"><span class="lbl">${b.ltr ? "Listen to this chapter" : "استمع إلى " + (b.unit==="فصل" ? "الفصل" : "القصة")}</span><audio controls preload="none" src="${esc(mediaSrc(sa))}"></audio></div>` : "";
   const edHtml = CAN_EDIT ? `<div class="term-actions"><button class="mini" type="button" data-saud="${sk}">${sa ? "استبدال التسجيل الصوتي" : "إضافة تسجيل صوتي " + (b.unit==="فصل" ? "لهذا الفصل" : "لهذه القصة")}</button>${sa ? `<button class="mini danger" type="button" data-sauddel="${sk}">حذف التسجيل</button>` : ""}</div>` : "";
-  $("#rd-story").innerHTML = `${RD.i===0 && !b.ltr ? dedHtml() : ""}<h1${fix && !isIntro ? ' data-fp="t" class="fx-w" role="button" tabindex="0"' : ""}>${esc(s.title)}</h1>${meta}${audioHtml}${edHtml}${fix ? `<p class="ed-legend">وضع التصحيح مفعَّل: اضغط على الكلمة التي فيها خطأ لتصحيحها. الخط الأخضر بجانب الفقرة يعني أنها صُحِّحت.</p>` : CAN_EDIT && !b.ltr ? `<p class="ed-legend"><span class="r">أحمر</span>: كلمة مقترحة للمعجم · <span class="b">أخضر</span>: مفردة معتمدة في المعجم</p>` : ""}<div class="txt">${body}</div>`;
+  const picHtml = s.img ? `<img class="story-pic" src="${esc(s.img.src)}" alt="${esc(s.img.alt)}" width="${s.img.w}" height="${s.img.h}" decoding="async">` : "";
+  $("#rd-story").innerHTML = `${RD.i===0 && !b.ltr ? dedHtml() : ""}<h1${fix && !isIntro ? ' data-fp="t" class="fx-w" role="button" tabindex="0"' : ""}>${esc(s.title)}</h1>${meta}${picHtml}${audioHtml}${edHtml}${fix ? `<p class="ed-legend">وضع التصحيح مفعَّل: اضغط على الكلمة التي فيها خطأ لتصحيحها. الخط الأخضر بجانب الفقرة يعني أنها صُحِّحت.</p>` : CAN_EDIT && !b.ltr ? `<p class="ed-legend"><span class="r">أحمر</span>: كلمة مقترحة للمعجم · <span class="b">أخضر</span>: مفردة معتمدة في المعجم</p>` : ""}<div class="txt">${body}</div>`;
   $("#rd-pos").textContent = isIntro ? "مقدمة الكتاب" : `${unitWord} ${numOf(id,RD.i)} من ${storyCount(id)}`;
   $("#rd-prev").disabled = RD.i===0; $("#rd-prev").style.opacity = RD.i===0 ? .45 : 1;
   $("#rd-prev").textContent = b.unit==="فصل" ? "الفصل السابق" : "القصة السابقة";
