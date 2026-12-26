@@ -769,17 +769,22 @@ function rebuildTermRe(){
 rebuildTermRe();
 const linkTerms = html => TERM_RE ? html.replace(TERM_RE, m => `<button type="button" class="gl" data-term="${formIx[m]}">${m}</button>`) : html;
 
-const hasIntro = id => /^(ال)?مقدمة$/.test(BOOK_TEXT[id][0].title.trim());
+/* reading order: a story added later sits at the end of the book file, so the saved links to the others (audio, proverbs, reading
+   progress) keep their numbers; its "ord" value says where readers see it */
+const ORDER = {};
+const orderOf = id => ORDER[id] || (ORDER[id] = BOOK_TEXT[id].map((s,i) => [s.ord ?? i, i]).sort((a,b) => a[0]-b[0]).map(x => x[1]));
+const posOf = (id,i) => orderOf(id).indexOf(i);
+const hasIntro = id => /^(ال)?مقدمة$/.test(BOOK_TEXT[id][orderOf(id)[0]].title.trim());
 const storyCount = id => BOOK_TEXT[id].length - (hasIntro(id) ? 1 : 0);
-const numOf = (id,i) => hasIntro(id) ? i : i+1;   /* display number of story i */
+const numOf = (id,i) => posOf(id,i) + (hasIntro(id) ? 0 : 1);   /* display number of story i */
 const bookOf = id => DATA.books.find(b=>b.id===id);
-function firstIx(id){ return hasIntro(id) ? 1 : 0; }
+function firstIx(id){ return orderOf(id)[hasIntro(id) ? 1 : 0]; }
 
 function openReader(id, i){
   const stories = BOOK_TEXT[id]; if(!stories) return;
   RD.book = id; store.set("rh-last", id); setFix(false);
   const p = getProg(id);
-  RD.i = (i!=null) ? i : (p.read.length ? p.i : 0);
+  RD.i = (i!=null) ? i : (p.read.length ? p.i : orderOf(id)[0]);
   const curView = TABS.find(t => !$("#view-"+t).hidden);
   if(curView) RD.from = curView;
   const b = bookOf(id);
@@ -802,7 +807,7 @@ function showStory(){
   RD.i = Math.max(0, Math.min(stories.length-1, RD.i));
   const s = stories[RD.i];
   const unitWord = b.unit==="فصل" ? "الفصل" : "القصة";
-  const isIntro = hasIntro(id) && RD.i===0;
+  const pos = posOf(id, RD.i), isIntro = hasIntro(id) && pos===0;
   document.documentElement.style.setProperty("--rs", RD.size + "px");
   const hl = RD.hl;
   const fix = CAN_EDIT && FIX_ON;
@@ -812,11 +817,11 @@ function showStory(){
   const audioHtml = sa ? `<div class="media-box"><span class="lbl">${b.ltr ? "Listen to this chapter" : "استمع إلى " + (b.unit==="فصل" ? "الفصل" : "القصة")}</span><audio controls preload="none" src="${esc(mediaSrc(sa))}"></audio></div>` : "";
   const edHtml = CAN_EDIT ? `<div class="term-actions"><button class="mini" type="button" data-saud="${sk}">${sa ? "استبدال التسجيل الصوتي" : "إضافة تسجيل صوتي " + (b.unit==="فصل" ? "لهذا الفصل" : "لهذه القصة")}</button>${sa ? `<button class="mini danger" type="button" data-sauddel="${sk}">حذف التسجيل</button>` : ""}</div>` : "";
   const picHtml = s.img ? `<img class="story-pic" src="${esc(s.img.src)}" alt="${esc(s.img.alt)}" width="${s.img.w}" height="${s.img.h}" decoding="async">` : "";
-  $("#rd-story").innerHTML = `${RD.i===0 && !b.ltr ? dedHtml() : ""}<h1${fix && !isIntro ? ' data-fp="t" class="fx-w" role="button" tabindex="0"' : ""}>${esc(s.title)}</h1>${meta}${picHtml}${audioHtml}${edHtml}${fix ? `<p class="ed-legend">وضع التصحيح مفعَّل: اضغط على الكلمة التي فيها خطأ لتصحيحها. الخط الأخضر بجانب الفقرة يعني أنها صُحِّحت.</p>` : CAN_EDIT && !b.ltr ? `<p class="ed-legend"><span class="r">أحمر</span>: كلمة مقترحة للمعجم · <span class="b">أخضر</span>: مفردة معتمدة في المعجم</p>` : ""}<div class="txt">${body}</div>`;
+  $("#rd-story").innerHTML = `${pos===0 && !b.ltr ? dedHtml() : ""}<h1${fix && !isIntro ? ' data-fp="t" class="fx-w" role="button" tabindex="0"' : ""}>${esc(s.title)}</h1>${meta}${picHtml}${audioHtml}${edHtml}${fix ? `<p class="ed-legend">وضع التصحيح مفعَّل: اضغط على الكلمة التي فيها خطأ لتصحيحها. الخط الأخضر بجانب الفقرة يعني أنها صُحِّحت.</p>` : CAN_EDIT && !b.ltr ? `<p class="ed-legend"><span class="r">أحمر</span>: كلمة مقترحة للمعجم · <span class="b">أخضر</span>: مفردة معتمدة في المعجم</p>` : ""}<div class="txt">${body}</div>`;
   $("#rd-pos").textContent = isIntro ? "مقدمة الكتاب" : `${unitWord} ${numOf(id,RD.i)} من ${storyCount(id)}`;
-  $("#rd-prev").disabled = RD.i===0; $("#rd-prev").style.opacity = RD.i===0 ? .45 : 1;
+  $("#rd-prev").disabled = pos===0; $("#rd-prev").style.opacity = pos===0 ? .45 : 1;
   $("#rd-prev").textContent = b.unit==="فصل" ? "الفصل السابق" : "القصة السابقة";
-  const last = RD.i===stories.length-1;
+  const last = pos===stories.length-1;
   $("#rd-next").textContent = last ? "العودة إلى الفهرس" : (isIntro ? `ابدأ ${unitWord} الأولى`.replace("ابدأ الفصل الأولى","ابدأ الفصل الأول") : (b.unit==="فصل" ? "الفصل التالي" : "القصة التالية"));
   const p = getProg(id); p.i = RD.i; if(!p.read.includes(RD.i)) p.read.push(RD.i); setProg(id, p); touchRecent(id);
   $("#rd-toc").hidden = true; $("#rd-story-wrap").hidden = false;
@@ -827,14 +832,14 @@ function showStory(){
 }
 function showToc(){
   const id = RD.book, stories = BOOK_TEXT[id]; const p = getProg(id);
-  $("#rd-toc-list").innerHTML = (bookOf(id).ltr ? "" : dedHtml()) + stories.map((s,i) => `<button type="button" data-si="${i}" class="${p.read.includes(i)?'read':''} ${i===RD.i?'current':''}"><span class="n">${hasIntro(id)&&i===0?'—':numOf(id,i)}</span><span>${esc(s.title)}</span></button>`).join("");
+  $("#rd-toc-list").innerHTML = (bookOf(id).ltr ? "" : dedHtml()) + orderOf(id).map(i => [stories[i],i]).map(([s,i]) => `<button type="button" data-si="${i}" class="${p.read.includes(i)?'read':''} ${i===RD.i?'current':''}"><span class="n">${hasIntro(id)&&posOf(id,i)===0?'—':numOf(id,i)}</span><span>${esc(s.title)}</span></button>`).join("");
   $("#rd-toc").hidden = false; $("#rd-story-wrap").hidden = true; closePop();
   window.scrollTo({top:0});
 }
 $("#rd-toc-list").addEventListener("click", e => { const b = e.target.closest("[data-si]"); if(b){ RD.i = Number(b.dataset.si); showStory(); } });
 $("#rd-toc-btn").addEventListener("click", () => $("#rd-toc").hidden ? showToc() : showStory());
-$("#rd-prev").addEventListener("click", () => { RD.i--; showStory(); });
-$("#rd-next").addEventListener("click", () => { if(RD.i >= BOOK_TEXT[RD.book].length-1){ showToc(); } else { RD.i++; showStory(); } });
+$("#rd-prev").addEventListener("click", () => { const o = orderOf(RD.book); RD.i = o[Math.max(0, o.indexOf(RD.i)-1)]; showStory(); });
+$("#rd-next").addEventListener("click", () => { const o = orderOf(RD.book), k = o.indexOf(RD.i); if(k >= o.length-1){ showToc(); } else { RD.i = o[k+1]; showStory(); } });
 $("#rd-back").addEventListener("click", () => go(RD.from || "library"));
 $("#rd-minus").addEventListener("click", () => { RD.size = Math.max(15, RD.size-1); store.set("rh-size", RD.size); document.documentElement.style.setProperty("--rs", RD.size+"px"); });
 $("#rd-plus").addEventListener("click", () => { RD.size = Math.min(28, RD.size+1); store.set("rh-size", RD.size); document.documentElement.style.setProperty("--rs", RD.size+"px"); });
@@ -866,7 +871,7 @@ function touchRecent(id){
 function contCard(id){
   const stories = BOOK_TEXT[id], p = getProg(id), b = bookOf(id);
   const started = p.read.length > 0;
-  const done = p.read.filter(i => !(hasIntro(id) && i===0)).length, total = storyCount(id);
+  const done = p.read.filter(i => !(hasIntro(id) && posOf(id,i)===0)).length, total = storyCount(id);
   const s = stories[started ? p.i : firstIx(id)];
   const readable = DATA.books.filter(x=>x.readable).length;
   return `<button class="cont" type="button" data-book="${id}">${coverHtml(b)}
