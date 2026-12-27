@@ -127,6 +127,7 @@ p{margin:0}
 .reader-top .ttl{flex:1;min-width:0;display:flex;flex-direction:column}
 .reader-top .ttl b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .size-ctl{display:flex;gap:6px}
+@media (max-width:359px){.reader-top{gap:6px}.reader-top .icon-btn{width:38px;height:38px}.size-ctl{gap:4px}}
 .toc{display:flex;flex-direction:column;gap:6px}
 .toc button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);cursor:pointer;text-align:start}
 .toc button .n{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;min-width:2.2em}
@@ -284,6 +285,10 @@ audio{width:100%;height:40px}
 body:not(.can-edit) #view-library, body:not(.can-edit) #view-reader, body:not(.can-edit) #view-library *, body:not(.can-edit) #view-reader *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body:not(.can-edit) #view-library :is(input,textarea,[contenteditable]), body:not(.can-edit) #view-reader :is(input,textarea,[contenteditable]){-webkit-user-select:text;user-select:text}
 </style>
+<script>
+/* the reader's own day/night choice, applied before anything is drawn; without one the app follows the phone */
+try{ var th0 = localStorage.getItem("rh-theme"); if(th0==="light" || th0==="dark") document.documentElement.setAttribute("data-theme", th0); }catch(e){}
+</script>
 <div class="splash" id="splash" dir="rtl" lang="ar" role="img" aria-label="حكايا رائد حجازي">
   <img class="sp-photo" src="__PHOTO__" alt="">
   <img class="sp-logo" src="assets/logo-t.png" alt="">
@@ -426,6 +431,7 @@ body:not(.can-edit) #view-library :is(input,textarea,[contenteditable]), body:no
           <button class="icon-btn" type="button" id="rd-back" aria-label="رجوع"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></button>
           <div class="ttl"><b id="rd-book"></b><span class="muted" id="rd-pos" style="font-size:13px"></span></div>
           <div class="size-ctl">
+            <button class="icon-btn" type="button" id="rd-theme" style="color:var(--teal)"></button>
             <button class="icon-btn" type="button" id="rd-minus" aria-label="تصغير الخط">أ−</button>
             <button class="icon-btn" type="button" id="rd-plus" aria-label="تكبير الخط">أ+</button>
             <button class="icon-btn" type="button" id="rd-toc-btn" aria-label="فهرس القصص"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg></button>
@@ -842,6 +848,15 @@ $("#rd-toc-btn").addEventListener("click", () => $("#rd-toc").hidden ? showToc()
 $("#rd-prev").addEventListener("click", () => { const o = orderOf(RD.book); RD.i = o[Math.max(0, o.indexOf(RD.i)-1)]; showStory(); });
 $("#rd-next").addEventListener("click", () => { const o = orderOf(RD.book), k = o.indexOf(RD.i); if(k >= o.length-1){ showToc(); } else { RD.i = o[k+1]; showStory(); } });
 $("#rd-back").addEventListener("click", () => go(RD.from || "library"));
+/* day / night button: saves the reader's choice for the whole app */
+const SUN_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v1M12 20v1M3 12h1M20 12h1M5.6 5.6l.7.7M17.7 17.7l.7.7M5.6 18.4l.7-.7M17.7 6.3l.7-.7"/></svg>';
+const MOON_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>';
+const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => { const t = document.documentElement.getAttribute("data-theme"); return t ? t==="dark" : darkMQ.matches; };
+function themeBtn(){ const d = isDark(), b = $("#rd-theme"); b.innerHTML = d ? SUN_SVG : MOON_SVG; b.setAttribute("aria-label", d ? "التبديل إلى الوضع النهاري" : "التبديل إلى الوضع الليلي"); }
+$("#rd-theme").addEventListener("click", () => { const t = isDark() ? "light" : "dark"; document.documentElement.setAttribute("data-theme", t); store.set("rh-theme", t); themeBtn(); });
+if(darkMQ.addEventListener) darkMQ.addEventListener("change", themeBtn);
+themeBtn();
 $("#rd-minus").addEventListener("click", () => { RD.size = Math.max(15, RD.size-1); store.set("rh-size", RD.size); document.documentElement.style.setProperty("--rs", RD.size+"px"); });
 $("#rd-plus").addEventListener("click", () => { RD.size = Math.min(28, RD.size+1); store.set("rh-size", RD.size); document.documentElement.style.setProperty("--rs", RD.size+"px"); });
 
