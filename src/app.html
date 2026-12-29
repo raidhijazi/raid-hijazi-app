@@ -459,6 +459,7 @@ try{ var th0 = localStorage.getItem("rh-theme"); if(th0==="light" || th0==="dark
         </div>
         <div id="rd-story-wrap" class="section" style="gap:14px">
           <article class="story" id="rd-story" aria-live="polite"></article>
+          <button class="btn ghost" type="button" id="rd-share" style="display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg><span id="rd-share-t">شارك القصة</span></button>
           <div class="pager">
             <button class="btn ghost" type="button" id="rd-prev">القصة السابقة</button>
             <button class="btn" type="button" id="rd-next">القصة التالية</button>
@@ -844,6 +845,7 @@ function showStory(){
   $("#rd-pos").textContent = isIntro ? "مقدمة الكتاب" : `${unitWord} ${numOf(id,RD.i)} من ${storyCount(id)}`;
   $("#rd-prev").disabled = pos===0; $("#rd-prev").style.opacity = pos===0 ? .45 : 1;
   $("#rd-prev").textContent = b.unit==="فصل" ? "الفصل السابق" : "القصة السابقة";
+  $("#rd-share-t").textContent = b.ltr ? "Share this chapter" : b.unit==="فصل" ? "شارك الفصل" : "شارك القصة";
   const last = pos===stories.length-1;
   $("#rd-next").textContent = last ? "العودة إلى الفهرس" : (isIntro ? `ابدأ ${unitWord} الأولى`.replace("ابدأ الفصل الأولى","ابدأ الفصل الأول") : (b.unit==="فصل" ? "الفصل التالي" : "القصة التالية"));
   const p = getProg(id); p.i = RD.i; if(!p.read.includes(RD.i)) p.read.push(RD.i); setProg(id, p); touchRecent(id);
@@ -865,6 +867,32 @@ $("#rd-toc-btn").addEventListener("click", () => $("#rd-toc").hidden ? showToc()
 $("#rd-prev").addEventListener("click", () => { const o = orderOf(RD.book); RD.i = o[Math.max(0, o.indexOf(RD.i)-1)]; showStory(); });
 $("#rd-next").addEventListener("click", () => { const o = orderOf(RD.book), k = o.indexOf(RD.i); if(k >= o.length-1){ showToc(); } else { RD.i = o[k+1]; showStory(); } });
 $("#rd-back").addEventListener("click", () => go(RD.from || "library"));
+/* share a story: its title, a short excerpt and a link that opens the same story (#book-index). The full text is never sent. */
+const START_HASH = (location.hash||"").replace("#","");   /* read before the history setup below clears it */
+const APP_URL = "https://app.raidhijazi.com/";
+function shareData(){
+  const id = RD.book, b = bookOf(id), s = BOOK_TEXT[id][RD.i];
+  const all = s.paras.join(" ").replace(/\s+/g, " ").trim();
+  const ex = all.length > 110 ? all.slice(0,110).replace(/\s+\S*$/,"") + "…" : all;
+  const text = b.ltr ? `“${s.title}” from “${b.title}”\nby Raid Hijazi\n\n${ex}\n\nRead it in full:` : `«${s.title}» من كتاب ${b.title}\nللكاتب رائد حجازي\n\n${ex}\n\nاقرأ القصة كاملة:`.replace("اقرأ القصة", b.unit==="فصل" ? "اقرأ الفصل" : "اقرأ القصة");
+  return { title: s.title, text, url: `${APP_URL}#${id}-${RD.i}` };
+}
+$("#rd-share").addEventListener("click", async () => {
+  const d = shareData();
+  if(navigator.share){ try{ await navigator.share(d); return; }catch(e){ if(e && e.name==="AbortError") return; } }
+  const sh = $("#sheet"); sh.hidden = false;
+  sh.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="مشاركة"><h2>${esc(d.title)}</h2><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(d.text + "\n" + d.url)}">إرسال عبر واتساب</a><button class="btn ghost" type="button" id="share-copy">نسخ الرابط</button><button class="btn ghost" type="button" id="share-x">إغلاق</button></div>`;
+  $("#share-x").addEventListener("click", closeSheet); $("#share-copy").focus();
+  $("#share-copy").addEventListener("click", async () => { try{ await navigator.clipboard.writeText(d.url); closeSheet(); toast("نُسخ الرابط"); }catch(e){ toast("تعذّر نسخ الرابط"); } });
+});
+/* opens the story named in a shared link; false when the link names no story */
+function openShared(h){
+  const m = /^([a-z0-9-]+)-(\d+)$/.exec(h), id = m && m[1], i = m && Number(m[2]);
+  if(!m || !Object.prototype.hasOwnProperty.call(BOOK_TEXT, id) || !BOOK_TEXT[id][i] || !bookOf(id)) return false;
+  openReader(id, i); RD.from = "library";
+  try{ history.replaceState({rh:1}, "", location.pathname + location.search); }catch(e){}
+  return true;
+}
 /* day / night button: saves the reader's choice for the whole app */
 const SUN_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v1M12 20v1M3 12h1M20 12h1M5.6 5.6l.7.7M17.7 17.7l.7.7M5.6 18.4l.7-.7M17.7 6.3l.7-.7"/></svg>';
 const MOON_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>';
@@ -978,10 +1006,13 @@ function backStep(){
   if(!window.history || !history.pushState) return;
   /* keep one extra history entry on top, so the back button always fires popstate inside the app first */
   if(!(history.state && history.state.rh === 1)){
-    history.replaceState({rh:0}, "");
-    history.pushState({rh:1}, "");
+    /* drop #... from the entries, so the back button never lands on a shared story's link again */
+    const clean = location.pathname + location.search;
+    history.replaceState({rh:0}, "", clean);
+    history.pushState({rh:1}, "", clean);
   }
   addEventListener("popstate", () => {
+    if(openShared(location.hash.slice(1))) return;   /* a story link opened while the app is already open */
     if(backStep()) history.pushState({rh:1}, "");
     else history.back();   /* nothing left to close: let the app exit */
   });
@@ -1967,9 +1998,9 @@ try{ const m = sessionStorage.getItem("rh-toast"); if(m){ sessionStorage.removeI
 fixPvi(); renderProverb(); renderBooks(); renderTerms(); renderCont(); renderVideos(); renderFather(); fatherCache();
 try{ const w = sessionStorage.getItem("rh-show-term"); if(w){ sessionStorage.removeItem("rh-show-term"); const t = DATA.terms.find(x => x.w===w); if(t) setTimeout(() => showSavedTerm(t), 500); } }catch(e){}
 try{ if(sessionStorage.getItem("rh-tab-after")){ sessionStorage.removeItem("rh-tab-after"); store.set("rh-tab","glossary"); } }catch(e){}
-const hash = (location.hash||"").replace("#","");
+const hash = START_HASH;
 if(hash==="read") openReader("aja");
-else go(TABS.includes(hash) ? hash : (store.get("rh-tab") || "home"));
+else if(!openShared(hash)) go(TABS.includes(hash) ? hash : (store.get("rh-tab") || "home"));
 
 /* offline support and installability: register the service worker (sw.js) */
 if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
