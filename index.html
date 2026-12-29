@@ -144,6 +144,16 @@ p{margin:0}
 .reader-top .ttl{flex:1;min-width:0;display:flex;flex-direction:column}
 .reader-top .ttl b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .size-ctl{display:flex;gap:6px}
+.size-pan{position:absolute;top:100%;left:16px;right:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:8px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 20px rgba(0,0,0,.16)}
+.size-pan[hidden]{display:none}
+.size-pan input{flex:1;min-width:0;height:44px;margin:0;accent-color:var(--teal);cursor:pointer}
+.full-x{display:none}
+.rd-full .full-x{display:inline-flex;position:fixed;z-index:12;top:calc(10px + env(safe-area-inset-top,0px));inset-inline-end:max(14px,calc(50% - 246px));color:var(--teal);box-shadow:0 2px 8px rgba(0,0,0,.18);transition:opacity .2s}
+.rd-full .full-x.away:not(:focus-visible){opacity:0;pointer-events:none}
+.rd-full .topbar,.rd-full .tabbar,.rd-full .reader-top,.rd-full.can-edit .fix-fab,.rd-full .can-edit .fix-fab{display:none}
+.rd-full main{padding:calc(58px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px))}
+.rd-full .story{border:0;background:none;border-radius:0;padding:0 4px}
+.rd-full .pop{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 @media (max-width:359px){.reader-top{gap:6px}.reader-top .icon-btn{width:38px;height:38px}.size-ctl{gap:4px}}
 .toc{display:flex;flex-direction:column;gap:6px}
 .toc button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);cursor:pointer;text-align:start}
@@ -448,12 +458,18 @@ try{ var th0 = localStorage.getItem("rh-theme"); if(th0==="light" || th0==="dark
           <button class="icon-btn" type="button" id="rd-back" aria-label="رجوع"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></button>
           <div class="ttl"><b id="rd-book"></b><span class="muted" id="rd-pos" style="font-size:13px"></span></div>
           <div class="size-ctl">
+            <button class="icon-btn" type="button" id="rd-full" aria-label="القراءة بملء الشاشة" style="color:var(--teal)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
             <button class="icon-btn" type="button" id="rd-theme" style="color:var(--teal)"></button>
-            <button class="icon-btn" type="button" id="rd-minus" aria-label="تصغير الخط">أ−</button>
-            <button class="icon-btn" type="button" id="rd-plus" aria-label="تكبير الخط">أ+</button>
+            <button class="icon-btn" type="button" id="rd-size" aria-label="حجم الخط" aria-expanded="false" aria-controls="rd-size-pan"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg></button>
             <button class="icon-btn" type="button" id="rd-toc-btn" aria-label="فهرس القصص"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg></button>
           </div>
+          <div class="size-pan" id="rd-size-pan" hidden>
+            <span aria-hidden="true" style="font-size:15px">أ</span>
+            <input type="range" id="rd-size-in" min="15" max="28" step="1" aria-label="حجم الخط: من الأصغر إلى الأكبر">
+            <span aria-hidden="true" style="font-size:27px;line-height:1">أ</span>
+          </div>
         </div>
+        <button class="icon-btn full-x" type="button" id="rd-full-x" aria-label="الخروج من ملء الشاشة"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
         <div id="rd-toc" class="section" hidden>
           <div class="section-head"><h2>فهرس القصص</h2><span class="muted" id="rd-count"></span></div>
           <div class="toc" id="rd-toc-list"></div>
@@ -855,6 +871,7 @@ function showStory(){
   RD.hl = null;
 }
 function showToc(){
+  setFull(false); sizePan(false);
   const id = RD.book, stories = BOOK_TEXT[id]; const p = getProg(id);
   $("#rd-toc-list").innerHTML = (bookOf(id).ltr ? "" : dedHtml()) + orderOf(id).map(i => [stories[i],i]).map(([s,i]) => `<button type="button" data-si="${i}" class="${p.read.includes(i)?'read':''} ${i===RD.i?'current':''}"><span class="n">${hasIntro(id)&&posOf(id,i)===0?'—':numOf(id,i)}</span><span>${esc(s.title)}</span></button>`).join("");
   $("#rd-toc").hidden = false; $("#rd-story-wrap").hidden = true; closePop();
@@ -874,8 +891,27 @@ function themeBtn(){ const d = isDark(), b = $("#rd-theme"); b.innerHTML = d ? S
 $("#rd-theme").addEventListener("click", () => { const t = isDark() ? "light" : "dark"; document.documentElement.setAttribute("data-theme", t); store.set("rh-theme", t); themeBtn(); });
 if(darkMQ.addEventListener) darkMQ.addEventListener("change", themeBtn);
 themeBtn();
-$("#rd-minus").addEventListener("click", () => { RD.size = Math.max(15, RD.size-1); store.set("rh-size", RD.size); document.documentElement.style.setProperty("--rs", RD.size+"px"); });
-$("#rd-plus").addEventListener("click", () => { RD.size = Math.min(28, RD.size+1); store.set("rh-size", RD.size); document.documentElement.style.setProperty("--rs", RD.size+"px"); });
+/* font size: one button opens a slider under the reader's title bar */
+function sizePan(on){ $("#rd-size-pan").hidden = !on; $("#rd-size").setAttribute("aria-expanded", String(on)); if(on) $("#rd-size-in").value = RD.size; }
+$("#rd-size").addEventListener("click", () => sizePan($("#rd-size-pan").hidden));
+$("#rd-size-in").addEventListener("input", e => { RD.size = Math.max(15, Math.min(28, Number(e.target.value))); store.set("rh-size", RD.size); document.documentElement.style.setProperty("--rs", RD.size+"px"); });
+document.addEventListener("click", e => { if(!$("#rd-size-pan").hidden && !e.target.closest("#rd-size-pan,#rd-size")) sizePan(false); });
+/* full-screen reading: only the story stays on screen; the line being read keeps its place */
+const isFull = () => document.documentElement.classList.contains("rd-full");
+function setFull(on){
+  if(on === isFull()) return;
+  const at = [...document.querySelectorAll("#rd-story h1, #rd-story p")].find(x => x.getBoundingClientRect().bottom > 140);
+  const y = at ? at.getBoundingClientRect().top : 0, top = scrollY < 8;
+  sizePan(false); closePop();
+  document.documentElement.classList.toggle("rd-full", on);
+  if(top) window.scrollTo({top:0}); else if(at) window.scrollBy({top: at.getBoundingClientRect().top - y});
+  fullY = scrollY; $("#rd-full-x").classList.remove("away");
+}
+let fullY = 0;
+$("#rd-full").addEventListener("click", () => { if(!$("#rd-toc").hidden) showStory(); setFull(true); $("#rd-full-x").focus({preventScroll:true}); });
+$("#rd-full-x").addEventListener("click", () => { setFull(false); $("#rd-full").focus({preventScroll:true}); });
+/* the exit button steps aside while reading down and comes back when scrolling up */
+addEventListener("scroll", () => { if(!isFull()) return; const d = scrollY - fullY; if(scrollY < 40 || d < -6) $("#rd-full-x").classList.remove("away"); else if(d > 6) $("#rd-full-x").classList.add("away"); if(Math.abs(d) > 6) fullY = scrollY; }, {passive:true});
 
 /* glossary popup */
 $("#rd-story").addEventListener("click", e => {
@@ -924,6 +960,7 @@ $("#cont").addEventListener("click", e => { const c = e.target.closest(".cont");
 const TABS = ["home","library","glossary","videos","about"];
 const VIEWS = [...TABS, "reader"];
 function showView(v){
+  sizePan(false); if(v!=="reader") setFull(false);
   VIEWS.forEach(t => { $("#view-"+t).hidden = (t!==v); });
   const tab = v==="reader" ? "library" : v;
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-current", b.dataset.tab===tab ? "page" : "false"));
@@ -939,11 +976,13 @@ function go(tab){
 document.addEventListener("click", e => { const t = e.target.closest("[data-tab],[data-go]"); if(t) go(t.dataset.tab || t.dataset.go); });
 
 /* phone back button: step back through the app's own screens instead of leaving the app.
-   Order: open sheet -> glossary popup -> reader contents list -> reader -> any other tab -> home.
+   Order: open sheet -> glossary popup -> font-size slider -> full-screen reading -> reader contents list -> reader -> any other tab -> home.
    Only from the home screen with nothing open does the button leave the app. */
 function backStep(){
   if(!$("#sheet").hidden){ closeSheet(); return true; }
   if(!$("#pop").hidden){ closePop(); return true; }
+  if(!$("#rd-size-pan").hidden){ sizePan(false); return true; }
+  if(isFull()){ setFull(false); return true; }
   if(!$("#view-reader").hidden){
     if(!$("#rd-toc").hidden) showStory(); else go(RD.from || "library");
     return true;
