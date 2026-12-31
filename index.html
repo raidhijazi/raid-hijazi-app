@@ -152,6 +152,7 @@ p{margin:0}
 .rd-full .full-x.away:not(:focus-visible){opacity:0;pointer-events:none}
 .rd-full .topbar,.rd-full .tabbar,.rd-full .reader-top,.rd-full.can-edit .fix-fab,.rd-full .can-edit .fix-fab{display:none}
 .rd-full main{padding:calc(58px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px))}
+.rd-full .fav-btn{display:none}
 .rd-full .story{border:0;background:none;border-radius:0;padding:0 4px}
 .rd-full .pop{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 @media (max-width:359px){.reader-top{gap:6px}.reader-top .icon-btn{width:38px;height:38px}.size-ctl{gap:4px}}
@@ -163,6 +164,12 @@ p{margin:0}
 .story{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px 20px;display:flex;flex-direction:column;gap:14px}
 .story h1{font-size:26px;color:var(--coral)}
 .story .meta{color:var(--muted);font-size:13.5px}
+.story .h-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.story .h-row h1{flex:1;min-width:0;overflow-wrap:anywhere}
+.fav-btn{flex-shrink:0;min-height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-size:15px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.fav-btn svg{fill:none;stroke:var(--coral)}
+.fav-btn[aria-pressed="true"]{background:var(--coral-soft);border-color:var(--coral);color:var(--coral)}
+.fav-btn[aria-pressed="true"] svg{fill:var(--coral)}
 .story .story-pic{display:block;width:100%;height:auto;border-radius:12px;background:#fff}
 .story .txt{display:flex;flex-direction:column;gap:1em;font-size:var(--rs,19px);line-height:2;text-align:justify}
 .gl{all:unset;cursor:pointer;color:var(--ed-green);border-bottom:2px dotted var(--ed-green);text-decoration:none}
@@ -412,6 +419,11 @@ try{ var th0 = localStorage.getItem("rh-theme"); if(th0==="light" || th0==="dark
           <span class="sr">ابحث في المكتبة</span>
           <input id="lib-q" type="search" placeholder="ابحث عن كتاب أو قصة أو عنوان…" autocomplete="off">
         </label>
+        <div class="section" id="fav-wrap" hidden>
+          <div class="section-head"><h2>قصصي المفضلة</h2><span class="muted" id="fav-count"></span></div>
+          <div class="list" id="favs"></div>
+          <button class="btn ghost" type="button" id="fav-more" hidden></button>
+        </div>
         <div class="chips" id="book-chips" role="group" aria-label="تصنيف الكتب"></div>
         <div class="list" id="books"></div>
         <div class="section" id="lib-hits-wrap" hidden>
@@ -633,11 +645,36 @@ $("#tile-terms").textContent = DATA.terms.length + " مفردة تراثية";
 const COVERS = new Set(["shatharat1","shatharat2","aja","anwar","darebestan","khurbut","kharmanji","anwar-en"]);
 function coverHtml(b){ return COVERS.has(b.id) ? `<span class="cover has-img" style="background:${b.color}"><img src="assets/covers/${b.id}.jpg?v=d2a6e084" alt="غلاف كتاب ${esc(b.title)}" loading="lazy" decoding="async"></span>` : `<span class="cover" style="background:${b.color}">${esc(b.title)}</span>`; }
 let bookCat = "all";
+/* favorite stories: kept on the reader's own device as "book:index", newest first */
+const FAV_SHOWN = 3;
+let favAll = false;
+function getFavs(){
+  let r = []; try{ r = JSON.parse(store.get("rh-favs")) || []; }catch(e){}
+  if(!Array.isArray(r)) r = [];
+  return r.map(String).filter(k => { const [id,i] = k.split(":"); return Object.prototype.hasOwnProperty.call(BOOK_TEXT,id) && !!BOOK_TEXT[id][i] && !!bookOf(id); });
+}
+function toggleFav(k){
+  const r = getFavs(), on = !r.includes(k);
+  store.set("rh-favs", JSON.stringify(on ? [k].concat(r) : r.filter(x => x!==k)));
+  return getFavs().includes(k);
+}
+const favLabel = b => b.ltr ? "Like" : b.unit==="فصل" ? "أعجبني" : "أعجبتني";
+const favBtn = (k,b) => `<button class="fav-btn" type="button" data-fav="${k}" aria-pressed="${getFavs().includes(k)}"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/></svg>${favLabel(b)}</button>`;
+function renderFavs(searching){
+  const favs = getFavs();
+  $("#fav-wrap").hidden = searching || !favs.length;
+  $("#fav-count").textContent = favs.length;
+  $("#favs").innerHTML = (favAll ? favs : favs.slice(0,FAV_SHOWN)).map(k => { const [id,i] = k.split(":"), b = bookOf(id);
+    return `<button class="hit" type="button" data-favopen="${k}"><b dir="${b.ltr?'ltr':'rtl'}">${esc(BOOK_TEXT[id][i].title)}</b><span class="src">${esc(b.title)}</span></button>`; }).join("");
+  $("#fav-more").hidden = favs.length <= FAV_SHOWN;
+  $("#fav-more").textContent = favAll ? "عرض أقل" : `عرض الكل (${favs.length})`;
+}
 function renderBooks(){
   const raw = ($("#lib-q").value || "").trim();
   const qn = normMap(raw).out.replace(/\s+/g," ");
   const searching = qn.length >= 2;
   $("#book-chips").hidden = searching;
+  renderFavs(searching);
   $("#book-chips").innerHTML = BOOK_CATS.map(([id,l]) => `<button class="chip" type="button" data-bcat="${id}" aria-pressed="${id===bookCat}">${l}</button>`).join("");
   /* while searching, look in every book and ignore the category chips */
   const list = DATA.books.filter(b => searching ? (normMap(b.title).out.includes(qn) || normMap(b.desc).out.includes(qn)) : (bookCat==="all" || b.cat===bookCat));
@@ -669,6 +706,8 @@ function renderBooks(){
       ${h.n ? `<span class="snip" dir="${b.ltr?'ltr':'rtl'}">${snippet(para, qn)}</span>` : ""}</button>`;
   }).join("") + (hits.length>30 ? `<p class="empty">تظهر أول 30 قصة من ${hits.length}. اكتب كلمة أدقّ لتضييق النتائج.</p>` : "");
 }
+$("#favs").addEventListener("click", e => { const f = e.target.closest("[data-favopen]"); if(!f) return; const [id,i] = f.dataset.favopen.split(":"); openReader(id, Number(i)); });
+$("#fav-more").addEventListener("click", () => { favAll = !favAll; renderFavs(false); });
 let libTimer = null;
 $("#lib-q").addEventListener("input", () => { clearTimeout(libTimer); libTimer = setTimeout(renderBooks, 180); });
 $("#lib-hits").addEventListener("click", e => {
@@ -858,7 +897,7 @@ function showStory(){
   const audioHtml = sa ? `<div class="media-box"><span class="lbl">${b.ltr ? "Listen to this chapter" : "استمع إلى " + (b.unit==="فصل" ? "الفصل" : "القصة")}</span><audio controls preload="none" src="${esc(mediaSrc(sa))}"></audio></div>` : "";
   const edHtml = CAN_EDIT ? `<div class="term-actions"><button class="mini" type="button" data-saud="${sk}">${sa ? "استبدال التسجيل الصوتي" : "إضافة تسجيل صوتي " + (b.unit==="فصل" ? "لهذا الفصل" : "لهذه القصة")}</button>${sa ? `<button class="mini danger" type="button" data-sauddel="${sk}">حذف التسجيل</button>` : ""}</div>` : "";
   const picHtml = s.img ? `<img class="story-pic" src="${esc(s.img.src)}" alt="${esc(s.img.alt)}" width="${s.img.w}" height="${s.img.h}" decoding="async">` : "";
-  $("#rd-story").innerHTML = `${pos===0 && !b.ltr ? dedHtml() : ""}<h1${fix && !isIntro ? ' data-fp="t" class="fx-w" role="button" tabindex="0"' : ""}>${esc(s.title)}</h1>${meta}${picHtml}${audioHtml}${edHtml}${fix ? `<p class="ed-legend">وضع التصحيح مفعَّل: اضغط على الكلمة التي فيها خطأ لتصحيحها. الخط الأخضر بجانب الفقرة يعني أنها صُحِّحت.</p>` : CAN_EDIT && !b.ltr ? `<p class="ed-legend"><span class="r">أحمر</span>: كلمة مقترحة للمعجم · <span class="b">أخضر</span>: مفردة معتمدة في المعجم</p>` : ""}<div class="txt">${body}</div>`;
+  $("#rd-story").innerHTML = `${pos===0 && !b.ltr ? dedHtml() : ""}<div class="h-row"><h1${fix && !isIntro ? ' data-fp="t" class="fx-w" role="button" tabindex="0"' : ""}>${esc(s.title)}</h1>${isIntro ? "" : favBtn(id + ":" + RD.i, b)}</div>${meta}${picHtml}${audioHtml}${edHtml}${fix ? `<p class="ed-legend">وضع التصحيح مفعَّل: اضغط على الكلمة التي فيها خطأ لتصحيحها. الخط الأخضر بجانب الفقرة يعني أنها صُحِّحت.</p>` : CAN_EDIT && !b.ltr ? `<p class="ed-legend"><span class="r">أحمر</span>: كلمة مقترحة للمعجم · <span class="b">أخضر</span>: مفردة معتمدة في المعجم</p>` : ""}<div class="txt">${body}</div>`;
   $("#rd-pos").textContent = isIntro ? "مقدمة الكتاب" : `${unitWord} ${numOf(id,RD.i)} من ${storyCount(id)}`;
   $("#rd-prev").disabled = pos===0; $("#rd-prev").style.opacity = pos===0 ? .45 : 1;
   $("#rd-prev").textContent = b.unit==="فصل" ? "الفصل السابق" : "القصة السابقة";
@@ -940,6 +979,15 @@ $("#rd-full").addEventListener("click", () => { if(!$("#rd-toc").hidden) showSto
 $("#rd-full-x").addEventListener("click", () => { setFull(false); $("#rd-full").focus({preventScroll:true}); });
 /* the exit button steps aside while reading down and comes back when scrolling up */
 addEventListener("scroll", () => { if(!isFull()) return; const d = scrollY - fullY; if(scrollY < 40 || d < -6) $("#rd-full-x").classList.remove("away"); else if(d > 6) $("#rd-full-x").classList.add("away"); if(Math.abs(d) > 6) fullY = scrollY; }, {passive:true});
+
+/* favorite button beside the story title */
+$("#rd-story").addEventListener("click", e => {
+  const f = e.target.closest("[data-fav]"); if(!f) return;
+  const was = f.getAttribute("aria-pressed")==="true", on = toggleFav(f.dataset.fav);
+  f.setAttribute("aria-pressed", on);
+  renderBooks();
+  toast(on===was ? "تعذّر الحفظ على هذا الجهاز" : on ? "أُضيفت إلى «قصصي المفضلة» في المكتبة" : "أُزيلت من «قصصي المفضلة»");
+});
 
 /* glossary popup */
 $("#rd-story").addEventListener("click", e => {
